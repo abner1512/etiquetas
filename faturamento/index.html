@@ -371,9 +371,16 @@ function lerJSONTolerante(texto) {
   }
   return undefined;
 }
-function extrairLista(resp) {
+// A SoftUp devolve {"RetornoListaVendas": {"error": "", "vendas": [...]}}.
+// Procura a lista de pedidos em qualquer nível e acusa o campo "error" se vier preenchido.
+function extrairLista(resp, nivel = 0) {
   if (Array.isArray(resp)) return resp;
-  if (resp && typeof resp === 'object') for (const v of Object.values(resp)) if (Array.isArray(v)) return v;
+  if (!resp || typeof resp !== 'object' || nivel > 4) return [];
+  if (typeof resp.error === 'string' && resp.error.trim()) throw new Error(`API: ${resp.error.trim()}`);
+  for (const v of Object.values(resp)) if (Array.isArray(v)) return v;
+  for (const v of Object.values(resp)) {
+    if (v && typeof v === 'object') { const l = extrairLista(v, nivel + 1); if (l.length) return l; }
+  }
   return [];
 }
 const simplificar = (v, cfg) => ({
