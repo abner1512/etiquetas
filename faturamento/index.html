@@ -202,7 +202,8 @@
 <script>
 'use strict';
 // ================= configurações =================
-const API_PADRAO = 'https://api64.erpgestao.com.br/sistema/rest/api_sgo';
+// Intermediário (Cloudflare Worker) — a API da SoftUp bloqueia chamadas de páginas da web (CORS)
+const API_PADRAO = 'https://softup-proxy.abimspatrocinio.workers.dev';
 const CONFIG_PADRAO = {
   statusFaturado: ['NFE'],
   exigirNumeroNFe: true,
@@ -220,7 +221,12 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
-const lerConfig = () => ({ ...CONFIG_PADRAO, ...ls.get(K.config, {}) });
+function lerConfig() {
+  const c = { ...CONFIG_PADRAO, ...ls.get(K.config, {}) };
+  // Quem salvou as regras antes do intermediário ficou com o endereço direto da SoftUp (bloqueado): troca sozinho
+  if (/api64\.erpgestao\.com\.br/.test(c.apiBase)) c.apiBase = API_PADRAO;
+  return c;
+}
 
 // ================= cofre (chaves criptografadas com a senha) =================
 let chaveCripto = null;   // derivada da senha, só em memória
@@ -344,11 +350,25 @@ async function chamarAPI(endpoint, corpo) {
     throw new ErroCORS('Não foi possível falar com a API da SoftUp a partir do navegador. Ou a internet caiu, ou a API bloqueia chamadas vindas de páginas da web (bloqueio de CORS).');
   }
   const texto = await r.text();
-  let json;
-  try { json = JSON.parse(texto); } catch { throw new Error(`Resposta inválida da API (HTTP ${r.status}): ${texto.slice(0, 200)}`); }
+  const json = lerJSONTolerante(texto);
+  if (json === undefined) throw new Error(`Resposta inválida da API (HTTP ${r.status}): ${texto.slice(0, 200)}`);
   if (json && json.error) throw new Error(`API: ${json.error.message || 'erro'} (código ${json.error.code || r.status})`);
   if (!r.ok) throw new Error(`API respondeu HTTP ${r.status}`);
   return json;
+}
+// A API às vezes devolve lixo depois do JSON (ex.: '{...}{}'). Lê só o primeiro valor JSON.
+function lerJSONTolerante(texto) {
+  const t = String(texto || '').trim();
+  try { return JSON.parse(t); } catch {}
+  let nivel = 0, emTexto = false, escape = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (emTexto) { if (escape) escape = false; else if (c === '\\') escape = true; else if (c === '"') emTexto = false; continue; }
+    if (c === '"') emTexto = true;
+    else if (c === '{' || c === '[') nivel++;
+    else if (c === '}' || c === ']') { nivel--; if (nivel === 0) { try { return JSON.parse(t.slice(0, i + 1)); } catch { return undefined; } } }
+  }
+  return undefined;
 }
 function extrairLista(resp) {
   if (Array.isArray(resp)) return resp;
