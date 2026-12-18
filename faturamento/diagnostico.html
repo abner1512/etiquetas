@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Diagnóstico da API</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 20px; color: #1d2330; }
+  li { margin: 10px 0; }
+  .ok { color: #0f9d58; } .erro { color: #d93025; }
+  pre { background: #f3f4f6; padding: 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>Diagnóstico da API SoftUp</h1>
+<p>Esta página faz chamadas com uma chave falsa (não usa nenhuma chave sua) para ver se o navegador consegue falar com a API.</p>
+<ol id="res"><li>Testando…</li></ol>
+<script>
+const BASE = 'https://api64.erpgestao.com.br/sistema/rest/api_sgo/wsconsultamarcas';
+const corpo = JSON.stringify({ Chave: 'teste-diagnostico', NumPag: 1 });
+const testes = [
+  ['Chamada normal (JSON)', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corpo }],
+  ['Chamada simples (texto, sem pré-verificação)', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: corpo }],
+];
+(async () => {
+  const ol = document.getElementById('res'); ol.innerHTML = '';
+  for (const [nome, op] of testes) {
+    const li = document.createElement('li'); ol.appendChild(li);
+    try {
+      const r = await fetch(BASE, op);
+      const t = await r.text();
+      li.innerHTML = `<strong>${nome}:</strong> <span class="ok">o navegador conseguiu ler a resposta</span> (HTTP ${r.status})<pre></pre>`;
+      li.querySelector('pre').textContent = t.slice(0, 400);
+    } catch (e) {
+      li.innerHTML = `<strong>${nome}:</strong> <span class="erro">bloqueado (${e.message})</span>`;
+    }
+  }
+})();
+</script>
+</body>
+</html>
