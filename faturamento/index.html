@@ -436,17 +436,38 @@ function limitesMes(mes) {
   const [a, m] = mes.split('-').map(Number);
   return [`${mes}-01`, `${mes}-${pad(new Date(a, m, 0).getDate())}`];
 }
-async function vendasDoMes(loja, mes, cfg) {
+const DIAS_REBUSCA = 7;          // dias para trás que sempre são buscados de novo (pedido pode virar NFE ou ser cancelado)
+const emAndamento = new Map();   // evita buscar o mesmo mês duas vezes ao mesmo tempo
+const somarDias = (dataIso, n) => { const d = new Date(dataIso + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+
+// Guarda os pedidos de cada mês no aparelho com a data da busca.
+// Na próxima vez, só busca de novo a partir de (data da busca − 7 dias); o resto do mês vem do aparelho.
+function vendasDoMes(loja, mes, cfg) {
   const k = `${K.cache}${loja.id}_${mes}`;
-  const ehAtual = mes >= mesAtual();
-  if (!ehAtual) { const c = ls.get(k); if (c) return c; }
   const mem = cacheMem.get(k);
-  if (ehAtual && mem && Date.now() - mem.t < 5 * 60 * 1000) return mem.dados;
-  const [ini, fim] = limitesMes(mes);
-  const dados = await buscarVendas(loja.chave, ini, fim, cfg);
-  if (ehAtual) cacheMem.set(k, { t: Date.now(), dados });
-  else if (!dados.length || !ls.set(k, dados)) cacheMem.set(k, { t: Date.now(), dados }); // vazio ou sem espaço: fica só na memória
-  return dados;
+  if (mem && Date.now() - mem.t < 5 * 60 * 1000) return Promise.resolve(mem.dados);
+  if (emAndamento.has(k)) return emAndamento.get(k);
+  const p = (async () => {
+    const [ini, fimMes] = limitesMes(mes);
+    const hoje = iso(new Date());
+    const fim = fimMes < hoje ? fimMes : hoje;
+    const salvo = ls.get(k);
+    let guardados = [], desde = ini;
+    if (salvo && Array.isArray(salvo.dados) && salvo.buscadoEm) {
+      desde = somarDias(salvo.buscadoEm, -DIAS_REBUSCA);
+      if (desde < ini) desde = ini;
+      guardados = salvo.dados.filter((d) => d.data && d.data < desde);
+    }
+    let dados;
+    if (desde > fim) dados = salvo.dados;                       // mês inteiro já estável
+    else dados = guardados.concat(await buscarVendas(loja.chave, desde, fim, cfg));
+    if (!ls.set(k, { dados, buscadoEm: hoje })) { /* sem espaço: fica só na memória */ }
+    cacheMem.set(k, { t: Date.now(), dados });
+    return dados;
+  })();
+  emAndamento.set(k, p);
+  p.finally(() => emAndamento.delete(k));
+  return p;
 }
 function limparCache(lojaId) {
   for (const k of Object.keys(localStorage)) if (k.startsWith(K.cache + (lojaId ? lojaId + '_' : ''))) ls.del(k);
@@ -492,7 +513,7 @@ async function resumo(lojaSel, inicio, fim) {
       return { loja, mes, dados: [] };
     }
   });
-  const resultados = await emParalelo(tarefas, 3);
+  const resultados = await emParalelo(tarefas, 4);
   const mapaLoja = new Map(escolhidas.map((l) => [l.id, { id: l.id, nome: l.nome, cnpj: l.cnpj, ...totaisVazios() }]));
   for (const { loja, mes, dados } of resultados) for (const p of dados) {
     if (p.data && (p.data < inicio || p.data > fim)) continue;
@@ -726,7 +747,7 @@ function iniciarPainel() {
   carregarVisaoGeral(); carregarPeriodo();
 }
 // Remove meses vazios guardados por versões antigas
-try { for (const k of Object.keys(localStorage)) if (k.startsWith(K.cache) && localStorage.getItem(k) === '[]') localStorage.removeItem(k); } catch {}
+try { for (const k of Object.keys(localStorage)) if (k.startsWith(K.cache) && localStorage.getItem(k).startsWith('[')) localStorage.removeItem(k); } catch {}
 prepararTelaSenha();
 </script>
 </body>

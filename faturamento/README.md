@@ -29,7 +29,7 @@ Ela chama a API da SoftUp direto do navegador.
 | Valor do pedido | Soma de `PDVParcelaValor`; se não houver parcelas, itens − descontos |
 | Data | Data de criação da venda (`PDVDataHora`) |
 
-Meses fechados ficam guardados no aparelho, para o painel abrir rápido. O botão **Atualizar** busca tudo de novo.
+Os pedidos ficam guardados no aparelho. A cada abertura, o painel só busca de novo os **últimos 7 dias** (contados a partir da última busca), porque um pedido recente pode virar NFE ou ser cancelado. O botão **Atualizar** apaga o que está guardado e busca os 12 meses inteiros de novo.
 
 ## Se aparecer "bloqueio de CORS"
 
