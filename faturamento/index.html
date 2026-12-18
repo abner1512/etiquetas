@@ -793,7 +793,6 @@ $('#formSenha').addEventListener('submit', async (ev) => {
   const btn = $('#btnEntrar'); const texto = btn.textContent;
   $('#senhaErro').textContent = '';
   if (!crypto.subtle) { $('#senhaErro').textContent = 'Este navegador não permite criptografia. Abra o painel pelo endereço https.'; return; }
-  if (s.length < 8) { $('#senhaErro').textContent = 'Use uma senha com pelo menos 8 caracteres.'; return; }
   btn.disabled = true; btn.textContent = 'Abrindo…';
   try {
     tokenNuvem = await derivarToken(s);
@@ -809,6 +808,7 @@ $('#formSenha').addEventListener('submit', async (ev) => {
       } else if (!confirmandoNovo) { pedirConfirmacao(); return; }
       else {
         if (s !== $('#senha2').value) { $('#senhaErro').textContent = 'As senhas não são iguais.'; return; }
+        if (s.length < 8) { $('#senhaErro').textContent = 'Para um painel novo, use uma senha com pelo menos 8 caracteres.'; return; }
         await criarCofre(s);
       }
     }
