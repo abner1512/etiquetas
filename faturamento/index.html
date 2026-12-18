@@ -395,6 +395,14 @@ const FORMATOS = {
                corpo: (ch, i, f, p) => ({ Chave: ch, Criada_Apos: i, Criada_Ate: f, NumPag: p }) },
   codigos1:  { nome: 'Data AAAA/MM/DD + hora, códigos 1 a 99999999',
                corpo: (ch, i, f, p) => ({ Chave: ch, Codigo_Apos: 1, Codigo_Ate: 99999999, Criada_Apos: `${i.replace(/-/g, '/')} 00:00:00`, Criada_Ate: `${f.replace(/-/g, '/')} 23:59:59`, NumPag: p }) },
+  pag0:      { nome: 'Igual ao padrão, mas página começando em 0',
+               corpo: (ch, i, f, p) => ({ Chave: ch, Codigo_Apos: 0, Codigo_Ate: 999999999, Criada_Apos: `${i.replace(/-/g, '/')} 00:00:00`, Criada_Ate: `${f.replace(/-/g, '/')} 23:59:59`, PDVCodInterno: '', NumPag: p - 1 }) },
+  semData:   { nome: 'SEM filtro de data (só códigos 1 a 999999999) — só para teste',
+               teste: true,
+               corpo: (ch, i, f, p) => ({ Chave: ch, Codigo_Apos: 1, Codigo_Ate: 999999999, NumPag: p }) },
+  soChave:   { nome: 'Só a chave e a página — só para teste',
+               teste: true,
+               corpo: (ch, i, f, p) => ({ Chave: ch, NumPag: p }) },
   brHora:    { nome: 'Data DD/MM/AAAA + hora, sem códigos',
                corpo: (ch, i, f, p) => { const br = (d) => d.split('-').reverse().join('/'); return { Chave: ch, Criada_Apos: `${br(i)} 00:00:00`, Criada_Ate: `${br(f)} 23:59:59`, NumPag: p }; } },
 };
@@ -608,12 +616,12 @@ $('#listaLojas').addEventListener('click', async (ev) => {
           const lista = extrairLista(resp);
           const forma = Array.isArray(resp) ? 'lista' : (resp && typeof resp === 'object' ? 'objeto com campos: ' + Object.keys(resp).slice(0, 8).join(', ') : typeof resp);
           linhas.push({ id, nome: fmt.nome, qtd: lista.length, forma, bruto: JSON.stringify(resp).slice(0, 300) });
-          if (lista.length && !melhor) melhor = id;
+          if (lista.length && !melhor && !fmt.teste) melhor = id;
         } catch (e) { linhas.push({ id, nome: fmt.nome, qtd: -1, forma: 'erro', bruto: e.message }); }
       }
       if (melhor) { ls.set(K.config, { ...lerConfig(), formatoConsulta: melhor }); limparCache(); }
       res.innerHTML = `<div id="resultadoDiagnostico">
-        <p class="ajuda ${melhor ? 'pos' : 'neg'}">${melhor ? 'Achei um formato que traz pedidos e já passei a usar ele. Toque em Fechar e depois em Atualizar.' : 'Nenhum formato trouxe pedidos nos últimos 90 dias.'}</p>
+        <p class="ajuda ${melhor ? 'pos' : 'neg'}">${melhor ? 'Achei um formato que traz pedidos e já passei a usar ele. Toque em Fechar e depois em Atualizar.' : (linhas.some((l) => l.qtd > 0) ? 'A API só trouxe pedidos SEM o filtro de data. Me mande o resultado abaixo para eu ajustar.' : 'Nenhum formato trouxe pedidos nos últimos 90 dias.')}</p>
         <pre>${esc(linhas.map((l) => `${l.id === melhor ? '>> ' : ''}${l.nome}\n   pedidos na 1ª página: ${l.qtd < 0 ? 'ERRO' : l.qtd} | resposta: ${l.forma}\n   ${l.bruto}`).join('\n\n'))}</pre></div>`;
     }
     if (btn.dataset.acao === 'trocar') {
