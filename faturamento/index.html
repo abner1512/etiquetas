@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a56db">
+<meta name="robots" content="noindex, nofollow">
+<title>Painel de Faturamento</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --texto: #1d2330; --suave: #6b7280; --borda: #e5e7eb;
+    --verde: #0f9d58; --vermelho: #d93025; --azul: #1a56db;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--texto); -webkit-text-size-adjust: 100%; }
+  header { background: var(--card); border-bottom: 1px solid var(--borda); padding: 12px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 17px; margin: 0 auto 0 0; }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; }
+  select, input, button { font: inherit; font-size: 16px; }
+  select, input[type=text], input[type=date], input[type=password], input[type=url] { padding: 9px 10px; border: 1px solid var(--borda); border-radius: 8px; background: #fff; max-width: 100%; }
+  button { padding: 9px 14px; border-radius: 8px; border: 1px solid var(--borda); background: #fff; cursor: pointer; color: var(--texto); }
+  button.primario { background: var(--azul); border-color: var(--azul); color: #fff; }
+  button.perigo { color: var(--vermelho); }
+  button:disabled { opacity: .6; cursor: wait; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--borda); border-radius: 12px; padding: 18px; }
+  .card h2 { font-size: 13px; font-weight: 600; color: var(--suave); margin: 0 0 6px; text-transform: uppercase; letter-spacing: .03em; }
+  .valor-grande { font-size: 30px; font-weight: 700; margin: 4px 0 10px; font-variant-numeric: tabular-nums; }
+  .linhas { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .linhas span:nth-child(odd) { color: var(--suave); }
+  .neg { color: var(--vermelho); }
+  .pos { color: var(--verde); }
+  section { margin-top: 20px; }
+  section > h3, .card > h3 { font-size: 16px; margin: 0 0 12px; }
+  .grafico { display: flex; align-items: flex-end; gap: 6px; height: 210px; padding-top: 24px; }
+  .barra-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; min-width: 0; }
+  .barra { width: 100%; max-width: 54px; background: var(--azul); border-radius: 6px 6px 0 0; position: relative; min-height: 2px; }
+  .barra.atual { background: #6b93f0; }
+  .barra .rot { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--suave); white-space: nowrap; }
+  .barra-col small { margin-top: 6px; font-size: 12px; color: var(--suave); white-space: nowrap; }
+  .filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .atalhos { display: flex; gap: 6px; flex-wrap: wrap; }
+  .atalhos button { padding: 6px 10px; font-size: 14px; }
+  .tabela-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 8px; border-bottom: 1px solid var(--borda); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  th { color: var(--suave); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  tfoot td { font-weight: 700; }
+  .aviso { background: #fff4e5; border: 1px solid #ffd59e; color: #8a4b00; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; white-space: pre-line; }
+  .vazio { color: var(--suave); padding: 24px; text-align: center; }
+  .carregando { color: var(--suave); font-size: 14px; }
+  .diag { font-size: 13px; color: var(--suave); margin-top: 10px; }
+  .fundo { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 10; }
+  .gaveta { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: #fff; z-index: 11; transform: translateX(100%); transition: transform .2s; overflow-y: auto; padding: 20px; }
+  body.config-aberta .fundo { display: block; }
+  body.config-aberta .gaveta { transform: none; }
+  .gaveta h3 { margin: 24px 0 10px; font-size: 16px; }
+  .form { display: grid; gap: 10px; }
+  .form label { display: grid; gap: 4px; font-size: 13px; color: var(--suave); }
+  .loja-item { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-bottom: 10px; display: grid; gap: 6px; }
+  .loja-item .acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+  .loja-item small { color: var(--suave); }
+  pre { background: #f3f4f6; padding: 10px; border-radius: 8px; font-size: 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  .ajuda { font-size: 12px; color: var(--suave); margin: 0; }
+  .topo-gaveta { display: flex; justify-content: space-between; align-items: center; }
+  /* tela de senha */
+  #telaSenha { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  #telaSenha .card { width: min(400px, 100%); }
+  #telaSenha h1 { font-size: 20px; margin: 0 0 6px; }
+  #app { display: none; }
+  body.liberado #telaSenha { display: none; }
+  body.liberado #app { display: block; }
+  @media (max-width: 640px) {
+    .barra .rot { display: none; }
+    .barra-col small { font-size: 10px; }
+    .barra-col small .ano { display: none; }
+    .grafico { gap: 4px; }
+    .valor-grande { font-size: 26px; }
+    header h1 { font-size: 16px; width: 100%; }
+    header select { flex: 1; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== Tela de senha ===== -->
+<div id="telaSenha">
+  <form class="card form" id="formSenha" autocomplete="off">
+    <h1>Painel de Faturamento</h1>
+    <p class="ajuda" id="senhaTexto">Digite a senha do painel.</p>
+    <input type="password" id="senha" placeholder="Senha" required minlength="4" autocomplete="current-password">
+    <input type="password" id="senha2" placeholder="Repita a senha" minlength="4" style="display:none" autocomplete="new-password">
+    <button class="primario" type="submit" id="btnEntrar">Entrar</button>
+    <p class="ajuda neg" id="senhaErro"></p>
+    <button type="button" class="perigo" id="btnEsqueci" style="display:none">Esqueci a senha (apagar dados deste aparelho)</button>
+  </form>
+</div>
+
+<!-- ===== Painel ===== -->
+<div id="app">
+<header>
+  <h1>Painel de Faturamento</h1>
+  <select id="selLoja" title="Loja"><option value="todas">Todas as lojas</option></select>
+  <button id="btnAtualizar" title="Busca tudo de novo na API">Atualizar</button>
+  <button id="btnConfig">Lojas e regras</button>
+</header>
+
+<main>
+  <div id="avisos"></div>
+
+  <div class="grade">
+    <div class="card">
+      <h2 id="tituloMes">Total contabilizado no mês</h2>
+      <div class="valor-grande" id="mesLiquido">—</div>
+      <div class="linhas" id="mesLinhas"></div>
+    </div>
+    <div class="card">
+      <h2>Total contabilizado nos últimos 12 meses</h2>
+      <div class="valor-grande" id="anoLiquido">—</div>
+      <div class="linhas" id="anoLinhas"></div>
+    </div>
+  </div>
+
+  <section class="card">
+    <h3>Total contabilizado por mês (emitidas − devoluções)</h3>
+    <div class="grafico" id="grafico"><span class="carregando">Carregando…</span></div>
+  </section>
+
+  <section class="card">
+    <h3>Filtrar por período</h3>
+    <div class="filtros">
+      <input type="date" id="dtInicio"> até <input type="date" id="dtFim">
+      <button class="primario" id="btnFiltrar">Filtrar</button>
+      <div class="atalhos">
+        <button data-atalho="hoje">Hoje</button>
+        <button data-atalho="7">7 dias</button>
+        <button data-atalho="30">30 dias</button>
+        <button data-atalho="mesPassado">Mês passado</button>
+        <button data-atalho="ano">Este ano</button>
+      </div>
+    </div>
+    <div class="grade" id="periodoCards"></div>
+    <h3 style="margin-top:22px">Por loja (CNPJ)</h3>
+    <div id="tabelaLojas" class="tabela-wrap"></div>
+    <h3 style="margin-top:22px">Por canal de venda</h3>
+    <div id="tabelaCanais" class="tabela-wrap"></div>
+    <div class="diag" id="diag"></div>
+  </section>
+</main>
+</div>
+
+<div class="fundo" id="fundo"></div>
+<aside class="gaveta">
+  <div class="topo-gaveta"><strong>Lojas e regras</strong><button id="btnFechar">Fechar</button></div>
+
+  <h3>Lojas cadastradas</h3>
+  <p class="ajuda">Cada loja é um CNPJ com a sua chave da API. As chaves ficam guardadas só neste aparelho, criptografadas com a senha do painel.</p>
+  <div id="listaLojas" style="margin-top:10px"></div>
+
+  <h3>Adicionar loja</h3>
+  <form class="form" id="formLoja" autocomplete="off">
+    <label>Nome da loja<input type="text" name="nome" required placeholder="Ex.: Vettra Calçados"></label>
+    <label>CNPJ<input type="text" name="cnpj" required inputmode="numeric" placeholder="00.000.000/0000-00"></label>
+    <label>Chave da API<input type="password" name="chave" required autocomplete="off"></label>
+    <button class="primario" type="submit">Salvar loja</button>
+  </form>
+
+  <h3>Regras de cálculo</h3>
+  <form class="form" id="formConfig">
+    <label>Status que contam como nota (separe por vírgula)<input type="text" name="statusFaturado"></label>
+    <label><span><input type="checkbox" name="exigirNumeroNFe"> Só contar pedidos com número de NF-e preenchido</span></label>
+    <p class="ajuda">Vale para as notas emitidas e para as devoluções.</p>
+    <label>Status que nunca entram na soma<input type="text" name="statusIgnorados"></label>
+    <label>Como identificar devolução pelo campo "código interno" (canal)
+      <select name="devolucaoModo">
+        <option value="contem">Contém a palavra</option>
+        <option value="igual">É exatamente</option>
+        <option value="preenchido">Qualquer valor preenchido</option>
+      </select>
+    </label>
+    <label>Palavra da devolução<input type="text" name="devolucaoTexto" placeholder="DEV"></label>
+    <p class="ajuda">Ex.: com "Contém a palavra" e "DEV", o canal "SHOPEE DEV" conta como devolução da Shopee.</p>
+    <label>Valor do pedido
+      <select name="valorBase">
+        <option value="parcelas">Soma das parcelas</option>
+        <option value="itens">Itens (quantidade × valor − descontos)</option>
+      </select>
+    </label>
+    <label>Endereço da API<input type="url" name="apiBase"></label>
+    <button class="primario" type="submit">Salvar regras</button>
+    <p class="ajuda">Salvar as regras apaga os dados guardados e busca tudo de novo.</p>
+  </form>
+
+  <h3>Segurança</h3>
+  <div class="form">
+    <button id="btnSair">Sair (bloquear o painel)</button>
+    <button id="btnApagarTudo" class="perigo">Apagar todos os dados deste aparelho</button>
+  </div>
+</aside>
+
+<script>
+'use strict';
+// ================= configurações =================
+const API_PADRAO = 'https://api64.erpgestao.com.br/sistema/rest/api_sgo';
+const CONFIG_PADRAO = {
+  statusFaturado: ['NFE'],
+  exigirNumeroNFe: true,
+  statusIgnorados: ['CANCELADO', 'ORCAMENTO'],
+  devolucaoModo: 'contem',
+  devolucaoTexto: 'DEV',
+  valorBase: 'parcelas',
+  apiBase: API_PADRAO,
+};
+const K = { cofre: 'pf_cofre', config: 'pf_config', cache: 'pf_cache_' };
+const MAX_PAGINAS = 1000;
+
+const ls = {
+  get(k, padrao) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch { return padrao; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const lerConfig = () => ({ ...CONFIG_PADRAO, ...ls.get(K.config, {}) });
+
+// ================= cofre (chaves criptografadas com a senha) =================
+let chaveCripto = null;   // derivada da senha, só em memória
+let lojas = [];           // [{id, nome, cnpj, chave}]
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+async function derivar(senha, sal) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: sal, iterations: 250000, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function salvarCofre() {
+  const c = ls.get(K.cofre);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const dados = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chaveCripto, new TextEncoder().encode(JSON.stringify({ lojas })));
+  ls.set(K.cofre, { sal: c.sal, iv: b64(iv), dados: b64(dados) });
+}
+async function criarCofre(senha) {
+  const sal = crypto.getRandomValues(new Uint8Array(16));
+  chaveCripto = await derivar(senha, sal);
+  lojas = [];
+  ls.set(K.cofre, { sal: b64(sal) });
+  await salvarCofre();
+}
+async function abrirCofre(senha) {
+  const c = ls.get(K.cofre);
+  const chave = await derivar(senha, deB64(c.sal));
+  const txt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(c.iv) }, chave, deB64(c.dados)); // erro = senha errada
+  chaveCripto = chave;
+  lojas = JSON.parse(new TextDecoder().decode(txt)).lojas || [];
+}
+
+// ================= utilidades =================
+const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+const soDigitos = (s) => String(s ?? '').replace(/\D/g, '');
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtCnpj = (c) => String(c).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+const mascarar = (c) => (c ? `${String(c).slice(0, 4)}••••${String(c).slice(-4)}` : '');
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const brlCurto = (v) => Math.abs(v) >= 1e6 ? 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi'
+  : Math.abs(v) >= 1e3 ? 'R$ ' + (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : brl.format(v);
+const int = (n) => n.toLocaleString('pt-BR');
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const nomeMes = (m) => { const [a, mm] = m.split('-'); return `${MESES[+mm - 1]}/${a.slice(2)}`; };
+
+function num(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return v;
+  let s = String(v).trim();
+  if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (s.includes(',')) s = s.replace(',', '.');
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+function parseData(v) {
+  if (!v) return null;
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})[-/](\d{2})[-/](\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  return null;
+}
+function acharArray(obj, campo) {
+  for (const v of Object.values(obj || {})) {
+    if (Array.isArray(v) && v.length && v[0] && typeof v[0] === 'object' && campo in v[0]) return v;
+    if (v && typeof v === 'object' && !Array.isArray(v)) { const r = acharArray(v, campo); if (r) return r; }
+  }
+  return [];
+}
+
+// ================= regras =================
+function valorPedido(v, cfg) {
+  const parcelas = acharArray(v, 'PDVParcelaValor');
+  const somaParcelas = parcelas.reduce((s, p) => s + num(p.PDVParcelaValor), 0);
+  const itens = acharArray(v, 'PDVItemQuantidade');
+  const somaItens = itens.reduce((s, i) => s + num(i.PDVItemQuantidade) * num(i.PDVItemValorVenda) - num(i.PDVItemValorDesconto), 0)
+    - num(v.PDVDescontoExtra) + num(v.PDVAcrescimoExtra);
+  if (cfg.valorBase === 'itens') return itens.length ? somaItens : somaParcelas;
+  return parcelas.length ? somaParcelas : somaItens;
+}
+function ehDevolucao(codInterno, cfg) {
+  const c = semAcento(codInterno), t = semAcento(cfg.devolucaoTexto);
+  if (cfg.devolucaoModo === 'preenchido') return c !== '';
+  if (!t) return false;
+  if (cfg.devolucaoModo === 'igual') return c === t;
+  return c.split(/[^A-Z0-9]+/).includes(t) || (t.includes(' ') && c.includes(t));
+}
+function motivoFora(p, cfg) {
+  const st = semAcento(p.status);
+  if (cfg.statusIgnorados.map(semAcento).includes(st)) return 'status ignorado';
+  if (!cfg.statusFaturado.map(semAcento).includes(st)) return 'outro status';
+  if (cfg.exigirNumeroNFe && !soDigitos(p.nfe).replace(/^0+/, '')) return 'sem número de NF-e';
+  return null;
+}
+function classificar(p, cfg) {
+  if (motivoFora(p, cfg)) return null;
+  return ehDevolucao(p.codInterno, cfg) ? 'devolucao' : 'faturado';
+}
+function nomeCanal(codInterno, cfg) {
+  let c = semAcento(codInterno);
+  const t = semAcento(cfg.devolucaoTexto);
+  if (t && cfg.devolucaoModo !== 'preenchido') c = c.split(/\s+/).filter((w) => w !== t).join(' ').trim();
+  return c || '(sem canal)';
+}
+
+// ================= API =================
+class ErroCORS extends Error {}
+async function chamarAPI(endpoint, corpo) {
+  const cfg = lerConfig();
+  let r;
+  try {
+    r = await fetch(`${cfg.apiBase.replace(/\/$/, '')}/${endpoint}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo),
+    });
+  } catch (e) {
+    throw new ErroCORS('Não foi possível falar com a API da SoftUp a partir do navegador. Ou a internet caiu, ou a API bloqueia chamadas vindas de páginas da web (bloqueio de CORS).');
+  }
+  const texto = await r.text();
+  let json;
+  try { json = JSON.parse(texto); } catch { throw new Error(`Resposta inválida da API (HTTP ${r.status}): ${texto.slice(0, 200)}`); }
+  if (json && json.error) throw new Error(`API: ${json.error.message || 'erro'} (código ${json.error.code || r.status})`);
+  if (!r.ok) throw new Error(`API respondeu HTTP ${r.status}`);
+  return json;
+}
+function extrairLista(resp) {
+  if (Array.isArray(resp)) return resp;
+  if (resp && typeof resp === 'object') for (const v of Object.values(resp)) if (Array.isArray(v)) return v;
+  return [];
+}
+const simplificar = (v, cfg) => ({
+  data: parseData(v.PDVDataHora),
+  status: v.PDVStatus ?? '',
+  codInterno: v.PDVCodInterno ?? '',
+  nfe: v.PDVNumeroNFe ?? '',
+  valor: Math.round(valorPedido(v, cfg) * 100) / 100,
+});
+async function buscarVendas(chave, inicio, fim, cfg) {
+  const todos = [];
+  let anterior = null;
+  for (let pag = 1; pag <= MAX_PAGINAS; pag++) {
+    const lista = extrairLista(await chamarAPI('wsconsultavenda', {
+      Chave: chave, Codigo_Apos: 0, Codigo_Ate: 999999999,
+      Criada_Apos: `${inicio.replace(/-/g, '/')} 00:00:00`, Criada_Ate: `${fim.replace(/-/g, '/')} 23:59:59`,
+      PDVCodInterno: '', NumPag: pag,
+    }));
+    if (!lista.length) break;
+    const assinatura = JSON.stringify(lista[0]) + lista.length;
+    if (assinatura === anterior) break;
+    anterior = assinatura;
+    for (const v of lista) todos.push(simplificar(v, cfg));
+  }
+  return todos;
+}
+
+// ================= cache por mês (neste aparelho) =================
+const cacheMem = new Map();
+const mesAtual = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+function limitesMes(mes) {
+  const [a, m] = mes.split('-').map(Number);
+  return [`${mes}-01`, `${mes}-${pad(new Date(a, m, 0).getDate())}`];
+}
+async function vendasDoMes(loja, mes, cfg) {
+  const k = `${K.cache}${loja.id}_${mes}`;
+  const ehAtual = mes >= mesAtual();
+  if (!ehAtual) { const c = ls.get(k); if (c) return c; }
+  const mem = cacheMem.get(k);
+  if (ehAtual && mem && Date.now() - mem.t < 5 * 60 * 1000) return mem.dados;
+  const [ini, fim] = limitesMes(mes);
+  const dados = await buscarVendas(loja.chave, ini, fim, cfg);
+  if (ehAtual) cacheMem.set(k, { t: Date.now(), dados });
+  else if (!ls.set(k, dados)) cacheMem.set(k, { t: Date.now(), dados }); // sem espaço: fica só na memória
+  return dados;
+}
+function limparCache(lojaId) {
+  for (const k of Object.keys(localStorage)) if (k.startsWith(K.cache + (lojaId ? lojaId + '_' : ''))) ls.del(k);
+  cacheMem.clear();
+}
+function mesesEntre(inicio, fim) {
+  const out = [];
+  let [a, m] = inicio.slice(0, 7).split('-').map(Number);
+  const [af, mf] = fim.slice(0, 7).split('-').map(Number);
+  while (a < af || (a === af && m <= mf)) { out.push(`${a}-${pad(m)}`); m++; if (m > 12) { m = 1; a++; } }
+  return out;
+}
+async function emParalelo(tarefas, n = 3) {
+  const res = new Array(tarefas.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, tarefas.length) }, async () => {
+    while (i < tarefas.length) { const j = i++; res[j] = await tarefas[j](); }
+  }));
+  return res;
+}
+const totaisVazios = () => ({ faturado: 0, qtdNFe: 0, devolucoes: 0, qtdDevolucoes: 0, liquido: 0, statusVistos: {}, foraPorMotivo: {} });
+function somar(t, p, cfg) {
+  const st = p.status || '(vazio)';
+  t.statusVistos[st] = (t.statusVistos[st] || 0) + 1;
+  const motivo = motivoFora(p, cfg);
+  if (motivo && motivo !== 'status ignorado' && motivo !== 'outro status') t.foraPorMotivo[motivo] = (t.foraPorMotivo[motivo] || 0) + 1;
+  const c = classificar(p, cfg);
+  if (c === 'faturado') { t.faturado += p.valor; t.qtdNFe++; }
+  if (c === 'devolucao') { t.devolucoes += p.valor; t.qtdDevolucoes++; }
+  t.liquido = t.faturado - t.devolucoes;
+}
+async function resumo(lojaSel, inicio, fim) {
+  const cfg = lerConfig();
+  const escolhidas = lojas.filter((l) => lojaSel === 'todas' || l.id === lojaSel);
+  const meses = mesesEntre(inicio, fim);
+  const porMes = Object.fromEntries(meses.map((m) => [m, totaisVazios()]));
+  const geral = totaisVazios(); const porCanal = {}; const erros = new Map(); let cors = false;
+  const tarefas = [];
+  for (const loja of escolhidas) for (const mes of meses) tarefas.push(async () => {
+    try { return { loja, mes, dados: await vendasDoMes(loja, mes, cfg) }; }
+    catch (e) {
+      if (e instanceof ErroCORS) cors = true;
+      const k = `${loja.nome}: ${e.message}`; erros.set(k, (erros.get(k) || 0) + 1);
+      return { loja, mes, dados: [] };
+    }
+  });
+  const resultados = await emParalelo(tarefas, 3);
+  const mapaLoja = new Map(escolhidas.map((l) => [l.id, { id: l.id, nome: l.nome, cnpj: l.cnpj, ...totaisVazios() }]));
+  for (const { loja, mes, dados } of resultados) for (const p of dados) {
+    if (p.data && (p.data < inicio || p.data > fim)) continue;
+    somar(mapaLoja.get(loja.id), p, cfg); somar(porMes[mes], p, cfg); somar(geral, p, cfg);
+    if (classificar(p, cfg)) { const canal = nomeCanal(p.codInterno, cfg); somar(porCanal[canal] ||= { canal, ...totaisVazios() }, p, cfg); }
+  }
+  return {
+    geral, porMes, porLoja: [...mapaLoja.values()], cors,
+    porCanal: Object.values(porCanal).sort((a, b) => b.liquido - a.liquido),
+    erros: [...erros].map(([k, n]) => (n > 1 ? `${k} (em ${n} meses)` : k)),
+  };
+}
+
+// ================= tela =================
+function linhas(t) {
+  return `<span>Notas emitidas (${int(t.qtdNFe)})</span><span>${brl.format(t.faturado)}</span>
+    <span>Devoluções emitidas (${int(t.qtdDevolucoes)})</span><span class="neg">− ${brl.format(t.devolucoes)}</span>`;
+}
+function avisos(erros, cors) {
+  if (!erros || !erros.length) { $('#avisos').innerHTML = ''; return; }
+  const dica = cors ? '\n\nSe o erro continuar com a internet funcionando, a API da SoftUp está bloqueando chamadas vindas do navegador. Nesse caso é preciso pedir para a SoftUp liberar (CORS) ou usar um intermediário.' : '';
+  $('#avisos').innerHTML = `<div class="aviso"><strong>Algumas consultas falharam:</strong>\n${esc(erros.slice(0, 6).join('\n'))}${erros.length > 6 ? `\n… e mais ${erros.length - 6}` : ''}${esc(dica)}</div>`;
+}
+async function carregarVisaoGeral() {
+  if (!lojas.length) { semLojas(); return; }
+  const h = new Date();
+  const ini = new Date(h.getFullYear(), h.getMonth() - 11, 1), fim = new Date(h.getFullYear(), h.getMonth() + 1, 0);
+  $('#grafico').innerHTML = '<span class="carregando">Buscando na API… na primeira vez pode demorar um pouco.</span>';
+  $('#mesLiquido').textContent = $('#anoLiquido').textContent = '…';
+  const r = await resumo($('#selLoja').value, iso(ini), iso(fim));
+  avisos(r.erros, r.cors);
+  const meses = Object.keys(r.porMes).sort();
+  const atual = r.porMes[meses[meses.length - 1]];
+  $('#tituloMes').textContent = `Total contabilizado em ${nomeMes(meses[meses.length - 1])}`;
+  $('#mesLiquido').textContent = brl.format(atual.liquido);
+  $('#mesLinhas').innerHTML = linhas(atual);
+  $('#anoLiquido').textContent = brl.format(r.geral.liquido);
+  $('#anoLinhas').innerHTML = linhas(r.geral) + `<span>Média por mês</span><span>${brl.format(r.geral.liquido / 12)}</span>`;
+  const max = Math.max(1, ...meses.map((m) => r.porMes[m].liquido));
+  $('#grafico').innerHTML = meses.map((m, i) => {
+    const t = r.porMes[m];
+    return `<div class="barra-col" title="${nomeMes(m)}: emitidas ${brl.format(t.faturado)} − devoluções ${brl.format(t.devolucoes)} = ${brl.format(t.liquido)}">
+      <div class="barra ${i === meses.length - 1 ? 'atual' : ''}" style="height:${Math.max(0, t.liquido) / max * 100}%"><span class="rot">${brlCurto(t.liquido)}</span></div>
+      <small>${MESES[+m.slice(5) - 1]}<span class="ano">/${m.slice(2, 4)}</span></small></div>`;
+  }).join('');
+}
+function tabela(dados, total) {
+  if (!dados.length) return '<div class="vazio">Nada encontrado no período.</div>';
+  return `<table><thead><tr><th></th><th>Notas emitidas</th><th>Valor emitido</th><th>Devoluções</th><th>Valor devolvido</th><th>Total contabilizado</th></tr></thead><tbody>
+    ${dados.map((l) => `<tr><td>${l.rotulo}</td><td>${int(l.qtdNFe)}</td><td>${brl.format(l.faturado)}</td><td>${int(l.qtdDevolucoes)}</td>
+      <td class="neg">${l.devolucoes ? '− ' + brl.format(l.devolucoes) : '—'}</td><td><strong>${brl.format(l.liquido)}</strong></td></tr>`).join('')}
+    </tbody>${dados.length > 1 ? `<tfoot><tr><td>Total</td><td>${int(total.qtdNFe)}</td><td>${brl.format(total.faturado)}</td><td>${int(total.qtdDevolucoes)}</td>
+      <td class="neg">− ${brl.format(total.devolucoes)}</td><td>${brl.format(total.liquido)}</td></tr></tfoot>` : ''}</table>`;
+}
+async function carregarPeriodo() {
+  if (!lojas.length) return;
+  const ini = $('#dtInicio').value, fim = $('#dtFim').value;
+  if (!ini || !fim || ini > fim) { alert('Escolha um período válido.'); return; }
+  const btn = $('#btnFiltrar'); btn.disabled = true; btn.textContent = 'Buscando…';
+  try {
+    const r = await resumo($('#selLoja').value, ini, fim);
+    if (r.erros.length) avisos(r.erros, r.cors);
+    const g = r.geral;
+    $('#periodoCards').innerHTML = `
+      <div class="card"><h2>Total de notas emitidas</h2><div class="valor-grande">${brl.format(g.faturado)}</div><div class="linhas"><span>Quantidade</span><span>${int(g.qtdNFe)}</span></div></div>
+      <div class="card"><h2>Total de devoluções emitidas</h2><div class="valor-grande neg">${brl.format(g.devolucoes)}</div><div class="linhas"><span>Quantidade</span><span>${int(g.qtdDevolucoes)}</span></div></div>
+      <div class="card"><h2>Total contabilizado</h2><div class="valor-grande">${brl.format(g.liquido)}</div><div class="linhas"><span>Emitidas − devoluções</span><span></span></div></div>`;
+    $('#tabelaLojas').innerHTML = tabela(r.porLoja.map((l) => ({ ...l, rotulo: `${esc(l.nome)}<br><small style="color:var(--suave)">${fmtCnpj(l.cnpj)}</small>` })), g);
+    $('#tabelaCanais').innerHTML = tabela(r.porCanal.map((c) => ({ ...c, rotulo: esc(c.canal) })), g);
+    const st = Object.entries(g.statusVistos).map(([k, v]) => `${esc(k)}: ${int(v)}`).join(' · ');
+    const fora = Object.entries(g.foraPorMotivo).map(([k, v]) => `${esc(k)}: ${int(v)}`).join(' · ');
+    $('#diag').innerHTML = (st ? `Pedidos encontrados no período por status: ${st}` : '') + (fora ? `<br>Com status de nota, mas ficaram de fora: ${fora}` : '');
+  } finally { btn.disabled = false; btn.textContent = 'Filtrar'; }
+}
+function atalho(tipo) {
+  const h = new Date(); let ini = new Date(h), fim = new Date(h);
+  if (tipo === '7') ini.setDate(h.getDate() - 6);
+  if (tipo === '30') ini.setDate(h.getDate() - 29);
+  if (tipo === 'mesPassado') { ini = new Date(h.getFullYear(), h.getMonth() - 1, 1); fim = new Date(h.getFullYear(), h.getMonth(), 0); }
+  if (tipo === 'ano') ini = new Date(h.getFullYear(), 0, 1);
+  $('#dtInicio').value = iso(ini); $('#dtFim').value = iso(fim);
+  carregarPeriodo();
+}
+function semLojas() {
+  $('#grafico').innerHTML = '<span class="carregando">Cadastre uma loja em "Lojas e regras" para começar.</span>';
+  $('#mesLiquido').textContent = $('#anoLiquido').textContent = '—';
+  $('#mesLinhas').innerHTML = $('#anoLinhas').innerHTML = $('#periodoCards').innerHTML = $('#tabelaLojas').innerHTML = $('#tabelaCanais').innerHTML = $('#diag').innerHTML = '';
+}
+
+// ---------- lojas ----------
+function desenharLojas() {
+  const sel = $('#selLoja'); const atual = sel.value;
+  sel.innerHTML = '<option value="todas">Todas as lojas</option>' + lojas.map((l) => `<option value="${l.id}">${esc(l.nome)}</option>`).join('');
+  if ([...sel.options].some((o) => o.value === atual)) sel.value = atual;
+  $('#listaLojas').innerHTML = lojas.length ? lojas.map((l) => `
+    <div class="loja-item" data-id="${l.id}">
+      <strong>${esc(l.nome)}</strong>
+      <small>CNPJ ${fmtCnpj(l.cnpj)} · chave ${esc(mascarar(l.chave))}</small>
+      <div class="acoes">
+        <button data-acao="testar">Testar chave</button>
+        <button data-acao="trocar">Trocar chave</button>
+        <button data-acao="excluir" class="perigo">Excluir</button>
+      </div>
+      <div class="resultado"></div>
+    </div>`).join('') : '<p class="ajuda">Nenhuma loja ainda. Adicione a primeira abaixo.</p>';
+}
+$('#listaLojas').addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('button'); if (!btn) return;
+  const item = btn.closest('.loja-item'); const loja = lojas.find((l) => l.id === item.dataset.id); const res = item.querySelector('.resultado');
+  try {
+    if (btn.dataset.acao === 'testar') {
+      res.innerHTML = '<span class="carregando">Testando…</span>';
+      const h = new Date(), ini = new Date(); ini.setDate(h.getDate() - 30);
+      const f = (d) => iso(d).replace(/-/g, '/');
+      const lista = extrairLista(await chamarAPI('wsconsultavenda', {
+        Chave: loja.chave, Codigo_Apos: 0, Codigo_Ate: 999999999,
+        Criada_Apos: `${f(ini)} 00:00:00`, Criada_Ate: `${f(h)} 23:59:59`, PDVCodInterno: '', NumPag: 1 }));
+      res.innerHTML = `<p class="ajuda pos">Chave funcionando. ${lista.length} pedidos na 1ª página dos últimos 30 dias. Amostra crua (confira os campos):</p><pre>${esc(JSON.stringify(lista.slice(0, 2), null, 2))}</pre>`;
+    }
+    if (btn.dataset.acao === 'trocar') {
+      const chave = prompt('Cole a nova chave da API:'); if (!chave) return;
+      loja.chave = chave.trim(); await salvarCofre(); limparCache(loja.id); desenharLojas(); carregarVisaoGeral();
+    }
+    if (btn.dataset.acao === 'excluir') {
+      if (!confirm(`Excluir a loja ${loja.nome} do painel?`)) return;
+      lojas = lojas.filter((l) => l.id !== loja.id); await salvarCofre(); limparCache(loja.id); desenharLojas(); carregarVisaoGeral();
+    }
+  } catch (e) { res.innerHTML = `<p class="ajuda neg">${esc(e.message)}</p>`; }
+});
+$('#formLoja').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = Object.fromEntries(new FormData(ev.target));
+  const cnpj = soDigitos(f.cnpj);
+  if (!f.nome.trim() || !f.chave.trim() || !cnpj) return alert('Preencha nome, CNPJ e chave.');
+  if (lojas.some((l) => l.cnpj === cnpj)) return alert('Já existe uma loja com esse CNPJ.');
+  lojas.push({ id: crypto.randomUUID(), nome: f.nome.trim(), cnpj, chave: f.chave.trim() });
+  await salvarCofre(); ev.target.reset(); desenharLojas(); carregarVisaoGeral(); carregarPeriodo();
+});
+
+// ---------- regras ----------
+function desenharConfig() {
+  const c = lerConfig(), f = $('#formConfig');
+  f.statusFaturado.value = c.statusFaturado.join(', ');
+  f.statusIgnorados.value = c.statusIgnorados.join(', ');
+  f.exigirNumeroNFe.checked = c.exigirNumeroNFe;
+  f.devolucaoModo.value = c.devolucaoModo;
+  f.devolucaoTexto.value = c.devolucaoTexto;
+  f.valorBase.value = c.valorBase;
+  f.apiBase.value = c.apiBase;
+}
+$('#formConfig').addEventListener('submit', (ev) => {
+  ev.preventDefault(); const f = ev.target;
+  const lista = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
+  ls.set(K.config, {
+    statusFaturado: lista(f.statusFaturado.value), statusIgnorados: lista(f.statusIgnorados.value),
+    exigirNumeroNFe: f.exigirNumeroNFe.checked, devolucaoModo: f.devolucaoModo.value,
+    devolucaoTexto: f.devolucaoTexto.value.trim(), valorBase: f.valorBase.value,
+    apiBase: f.apiBase.value.trim() || API_PADRAO,
+  });
+  limparCache(); alert('Regras salvas.'); carregarVisaoGeral(); carregarPeriodo();
+});
+
+// ---------- eventos ----------
+const abrirConfig = (abrir) => document.body.classList.toggle('config-aberta', abrir);
+$('#btnConfig').onclick = () => abrirConfig(true);
+$('#btnFechar').onclick = $('#fundo').onclick = () => abrirConfig(false);
+$('#selLoja').onchange = () => { carregarVisaoGeral(); carregarPeriodo(); };
+$('#btnFiltrar').onclick = carregarPeriodo;
+document.querySelectorAll('[data-atalho]').forEach((b) => (b.onclick = () => atalho(b.dataset.atalho)));
+$('#btnAtualizar').onclick = () => { limparCache(); carregarVisaoGeral(); carregarPeriodo(); };
+$('#btnSair').onclick = () => location.reload();
+$('#btnApagarTudo').onclick = $('#btnEsqueci').onclick = () => {
+  if (!confirm('Isso apaga as lojas, as chaves e os dados guardados neste aparelho. Continuar?')) return;
+  for (const k of Object.keys(localStorage)) if (k.startsWith('pf_')) ls.del(k);
+  location.reload();
+};
+
+// ---------- senha ----------
+function prepararTelaSenha() {
+  const novo = !ls.get(K.cofre);
+  $('#senha2').style.display = novo ? '' : 'none';
+  $('#senha2').required = novo;
+  $('#btnEsqueci').style.display = novo ? 'none' : '';
+  $('#senhaTexto').textContent = novo
+    ? 'Primeiro acesso neste aparelho: crie uma senha. Ela protege as chaves da API guardadas aqui. Se esquecer, será preciso cadastrar as lojas de novo.'
+    : 'Digite a senha do painel.';
+  $('#btnEntrar').textContent = novo ? 'Criar senha e entrar' : 'Entrar';
+  $('#senha').focus();
+}
+$('#formSenha').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const s = $('#senha').value, novo = !ls.get(K.cofre);
+  $('#senhaErro').textContent = '';
+  if (!crypto.subtle) { $('#senhaErro').textContent = 'Este navegador não permite criptografia. Abra o painel pelo endereço https.'; return; }
+  try {
+    if (novo) {
+      if (s !== $('#senha2').value) { $('#senhaErro').textContent = 'As senhas não são iguais.'; return; }
+      await criarCofre(s);
+    } else await abrirCofre(s);
+  } catch { $('#senhaErro').textContent = 'Senha incorreta.'; return; }
+  $('#senha').value = $('#senha2').value = '';
+  document.body.classList.add('liberado');
+  iniciarPainel();
+});
+
+function iniciarPainel() {
+  const h = new Date();
+  $('#dtInicio').value = iso(new Date(h.getFullYear(), h.getMonth(), 1)); $('#dtFim').value = iso(h);
+  desenharConfig(); desenharLojas();
+  if (!lojas.length) { semLojas(); abrirConfig(true); return; }
+  carregarVisaoGeral(); carregarPeriodo();
+}
+prepararTelaSenha();
+</script>
+</body>
+</html>
