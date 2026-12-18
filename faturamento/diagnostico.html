@@ -17,7 +17,10 @@
 <p>Esta página faz chamadas com uma chave falsa (não usa nenhuma chave sua) para ver se o navegador consegue falar com a API.</p>
 <ol id="res"><li>Testando…</li></ol>
 <script>
-const BASE = 'https://api64.erpgestao.com.br/sistema/rest/api_sgo/wsconsultamarcas';
+// Para testar o intermediário: diagnostico.html?api=https://SEU-WORKER.workers.dev
+const API = (new URLSearchParams(location.search).get('api') || 'https://api64.erpgestao.com.br/sistema/rest/api_sgo').replace(/\/$/, '');
+const BASE = API + '/wsconsultamarcas';
+document.querySelector('p').insertAdjacentHTML('afterend', '<p>Endereço testado: <code>' + API.replace(/[<>&"]/g, '') + '</code></p>');
 const corpo = JSON.stringify({ Chave: 'teste-diagnostico', NumPag: 1 });
 const testes = [
   ['Chamada normal (JSON)', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corpo }],

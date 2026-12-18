@@ -35,3 +35,12 @@ Meses fechados ficam guardados no aparelho, para o painel abrir rápido. O botã
 
 Significa que a API da SoftUp não aceita chamadas vindas de uma página da web.
 A solução é pedir para a SoftUp liberar o endereço do painel, ou colocar um intermediário entre os dois.
+
+## Intermediário (necessário)
+
+A API da SoftUp bloqueia chamadas vindas de páginas da web (CORS). Por isso o painel usa um intermediário
+gratuito no Cloudflare Workers, com o código de `cloudflare-worker.js`. Ele só repassa consultas
+(nada de criar, alterar ou apagar), só aceita chamadas vindas do endereço do painel e não guarda nada.
+
+Depois de criar o Worker, coloque o endereço dele em **Lojas e regras > Endereço da API** em cada aparelho.
+Para testar: `diagnostico.html?api=https://SEU-WORKER.workers.dev`
