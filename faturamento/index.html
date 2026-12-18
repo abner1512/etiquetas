@@ -155,7 +155,7 @@
   <div class="topo-gaveta"><strong>Lojas e regras</strong><button id="btnFechar">Fechar</button></div>
 
   <h3>Lojas cadastradas</h3>
-  <p class="ajuda">Cada loja é um CNPJ com a sua chave da API. As chaves ficam guardadas só neste aparelho, criptografadas com a senha do painel.</p>
+  <p class="ajuda">Cada loja é um CNPJ com a sua chave da API. As lojas, as chaves e as regras ficam na nuvem, criptografadas com a senha do painel: em qualquer aparelho é só entrar com a mesma senha.</p>
   <div id="listaLojas" style="margin-top:10px"></div>
 
   <h3>Adicionar loja</h3>
@@ -195,7 +195,7 @@
   <h3>Segurança</h3>
   <div class="form">
     <button id="btnSair">Sair (bloquear o painel)</button>
-    <button id="btnApagarTudo" class="perigo">Apagar todos os dados deste aparelho</button>
+    <button id="btnApagarTudo" class="perigo">Apagar os pedidos guardados neste aparelho</button>
   </div>
 </aside>
 
@@ -214,7 +214,7 @@ const CONFIG_PADRAO = {
   apiBase: API_PADRAO,
   formatoConsulta: 'padrao',
 };
-const K = { cofre: 'pf_cofre', config: 'pf_config', cache: 'pf_cache_' };
+const K = { cofreLocalAntigo: 'pf_cofre', configAntiga: 'pf_config', api: 'pf_api', cache: 'pf_cache_' };
 const MAX_PAGINAS = 1000;
 
 const ls = {
@@ -222,17 +222,27 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
+
+// Regras: ficam dentro do cofre (sincronizadas). O endereço da API fica só no aparelho.
+let configSalva = {};
+function enderecoAPI() {
+  const a = ls.get(K.api, '') || API_PADRAO;
+  return /api64\.erpgestao\.com\.br/.test(a) ? API_PADRAO : a.replace(/\/$/, '');
+}
 function lerConfig() {
-  const c = { ...CONFIG_PADRAO, ...ls.get(K.config, {}) };
-  // Quem salvou as regras antes do intermediário ficou com o endereço direto da SoftUp (bloqueado): troca sozinho
-  if (/api64\.erpgestao\.com\.br/.test(c.apiBase)) c.apiBase = API_PADRAO;
-  return c;
+  return { ...CONFIG_PADRAO, ...configSalva, apiBase: enderecoAPI() };
 }
 
-// ================= cofre (chaves criptografadas com a senha) =================
+// ================= criptografia =================
 let chaveCripto = null;   // derivada da senha, só em memória
+let tokenNuvem = '';      // identifica o seu cofre na nuvem (derivado da senha)
+let salCofre = '';
 let lojas = [];           // [{id, nome, cnpj, chave}]
-const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+function b64(buf) {
+  const u = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
 const deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 async function derivar(senha, sal) {
@@ -240,25 +250,60 @@ async function derivar(senha, sal) {
   return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: sal, iterations: 250000, hash: 'SHA-256' },
     base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
-async function salvarCofre() {
-  const c = ls.get(K.cofre);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const dados = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chaveCripto, new TextEncoder().encode(JSON.stringify({ lojas })));
-  ls.set(K.cofre, { sal: c.sal, iv: b64(iv), dados: b64(dados) });
+async function derivarToken(senha) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode('painel-faturamento:token:v1'), iterations: 250000, hash: 'SHA-256' }, base, 256);
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-async function criarCofre(senha) {
+async function cifrar(texto, chave = chaveCripto) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const d = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chave, new TextEncoder().encode(texto));
+  return { iv: b64(iv), dados: b64(d) };
+}
+async function decifrar(obj, chave = chaveCripto) {
+  const t = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(obj.iv) }, chave, deB64(obj.dados));
+  return new TextDecoder().decode(t);
+}
+
+// ================= nuvem (Cloudflare KV, via intermediário) =================
+const nuvem = {
+  async get(chave) {
+    const r = await fetch(`${enderecoAPI()}/kv/${chave}`, { headers: { 'X-Token': tokenNuvem } });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`Nuvem: HTTP ${r.status}`);
+    return r.text();
+  },
+  async put(chave, texto) {
+    const r = await fetch(`${enderecoAPI()}/kv/${chave}`, { method: 'PUT', headers: { 'X-Token': tokenNuvem, 'Content-Type': 'text/plain' }, body: texto });
+    if (!r.ok) throw new Error(`Nuvem: HTTP ${r.status}`);
+  },
+};
+
+// Cofre = lojas (com chaves) + regras, criptografado com a senha e guardado na nuvem
+async function salvarCofre() {
+  const c = await cifrar(JSON.stringify({ lojas, config: configSalva }));
+  await nuvem.put('cofre', JSON.stringify({ sal: salCofre, ...c }));
+}
+async function criarCofre(senha, lojasIniciais = [], configInicial = {}) {
   const sal = crypto.getRandomValues(new Uint8Array(16));
+  salCofre = b64(sal);
   chaveCripto = await derivar(senha, sal);
-  lojas = [];
-  ls.set(K.cofre, { sal: b64(sal) });
+  lojas = lojasIniciais; configSalva = configInicial;
   await salvarCofre();
 }
-async function abrirCofre(senha) {
-  const c = ls.get(K.cofre);
+async function abrirCofre(senha, blob) {
+  const chave = await derivar(senha, deB64(blob.sal));
+  const conteudo = JSON.parse(await decifrar(blob, chave)); // erro = senha errada
+  chaveCripto = chave; salCofre = blob.sal;
+  lojas = conteudo.lojas || []; configSalva = conteudo.config || {};
+}
+// Versão anterior guardava o cofre só no aparelho: tenta abrir com a senha para levar para a nuvem
+async function abrirCofreAntigo(senha) {
+  const c = ls.get(K.cofreLocalAntigo);
+  if (!c || !c.iv) return null;
   const chave = await derivar(senha, deB64(c.sal));
-  const txt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(c.iv) }, chave, deB64(c.dados)); // erro = senha errada
-  chaveCripto = chave;
-  lojas = JSON.parse(new TextDecoder().decode(txt)).lojas || [];
+  const conteudo = JSON.parse(await decifrar(c, chave));
+  return { lojas: conteudo.lojas || [], config: ls.get(K.configAntiga, {}) };
 }
 
 // ================= utilidades =================
@@ -436,6 +481,7 @@ function limitesMes(mes) {
   const [a, m] = mes.split('-').map(Number);
   return [`${mes}-01`, `${mes}-${pad(new Date(a, m, 0).getDate())}`];
 }
+let ignorarGuardados = false;   // depois de "Atualizar": busca tudo da API, sem usar o guardado
 const DIAS_REBUSCA = 7;          // dias para trás que sempre são buscados de novo (pedido pode virar NFE ou ser cancelado)
 const emAndamento = new Map();   // evita buscar o mesmo mês duas vezes ao mesmo tempo
 const somarDias = (dataIso, n) => { const d = new Date(dataIso + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
@@ -443,7 +489,7 @@ const somarDias = (dataIso, n) => { const d = new Date(dataIso + 'T12:00:00'); d
 // Guarda os pedidos de cada mês no aparelho com a data da busca.
 // Na próxima vez, só busca de novo a partir de (data da busca − 7 dias); o resto do mês vem do aparelho.
 function vendasDoMes(loja, mes, cfg) {
-  const k = `${K.cache}${loja.id}_${mes}`;
+  const k = `${loja.id}_${mes}`;
   const mem = cacheMem.get(k);
   if (mem && Date.now() - mem.t < 5 * 60 * 1000) return Promise.resolve(mem.dados);
   if (emAndamento.has(k)) return emAndamento.get(k);
@@ -451,17 +497,27 @@ function vendasDoMes(loja, mes, cfg) {
     const [ini, fimMes] = limitesMes(mes);
     const hoje = iso(new Date());
     const fim = fimMes < hoje ? fimMes : hoje;
-    const salvo = ls.get(k);
+    let salvo = ignorarGuardados ? null : ls.get(K.cache + k);
+    if (salvo && !salvo.buscadoEm) salvo = null;
+    let veioDaNuvem = false;
+    if (!ignorarGuardados && (!salvo || salvo.buscadoEm < hoje)) {
+      try {
+        const t = await nuvem.get('m_' + k);
+        if (t) { const r = JSON.parse(await decifrar(JSON.parse(t))); if (!salvo || r.buscadoEm > salvo.buscadoEm) { salvo = r; veioDaNuvem = true; } }
+      } catch { /* sem nuvem: segue com o que tem */ }
+    }
     let guardados = [], desde = ini;
     if (salvo && Array.isArray(salvo.dados) && salvo.buscadoEm) {
       desde = somarDias(salvo.buscadoEm, -DIAS_REBUSCA);
       if (desde < ini) desde = ini;
       guardados = salvo.dados.filter((d) => d.data && d.data < desde);
     }
-    let dados;
+    let dados, buscouAPI = false;
     if (desde > fim) dados = salvo.dados;                       // mês inteiro já estável
-    else dados = guardados.concat(await buscarVendas(loja.chave, desde, fim, cfg));
-    if (!ls.set(k, { dados, buscadoEm: hoje })) { /* sem espaço: fica só na memória */ }
+    else { dados = guardados.concat(await buscarVendas(loja.chave, desde, fim, cfg)); buscouAPI = true; }
+    const registro = buscouAPI ? { dados, buscadoEm: hoje } : salvo;
+    if (buscouAPI || veioDaNuvem) ls.set(K.cache + k, registro); // sem espaço: fica só na memória e na nuvem
+    if (buscouAPI) { try { await nuvem.put('m_' + k, JSON.stringify(await cifrar(JSON.stringify(registro)))); } catch { /* tenta de novo na próxima */ } }
     cacheMem.set(k, { t: Date.now(), dados });
     return dados;
   })();
@@ -470,6 +526,7 @@ function vendasDoMes(loja, mes, cfg) {
   return p;
 }
 function limparCache(lojaId) {
+  ignorarGuardados = true;
   for (const k of Object.keys(localStorage)) if (k.startsWith(K.cache + (lojaId ? lojaId + '_' : ''))) ls.del(k);
   cacheMem.clear();
 }
@@ -647,7 +704,7 @@ $('#listaLojas').addEventListener('click', async (ev) => {
           if (lista.length && !melhor && !fmt.teste) melhor = id;
         } catch (e) { linhas.push({ id, nome: fmt.nome, qtd: -1, forma: 'erro', bruto: e.message }); }
       }
-      if (melhor) { ls.set(K.config, { ...lerConfig(), formatoConsulta: melhor }); limparCache(); }
+      if (melhor) { configSalva = { ...configSalva, formatoConsulta: melhor }; await salvarCofre(); limparCache(); }
       res.innerHTML = `<div id="resultadoDiagnostico">
         <p class="ajuda ${melhor ? 'pos' : 'neg'}">${melhor ? 'Achei um formato que traz pedidos e já passei a usar ele. Toque em Fechar e depois em Atualizar.' : (linhas.some((l) => l.qtd > 0) ? 'A API só trouxe pedidos SEM o filtro de data. Me mande o resultado abaixo para eu ajustar.' : 'Nenhum formato trouxe pedidos nos últimos 90 dias.')}</p>
         <pre>${esc(linhas.map((l) => `${l.id === melhor ? '>> ' : ''}${l.nome}\n   pedidos na 1ª página: ${l.qtd < 0 ? 'ERRO' : l.qtd} | resposta: ${l.forma}\n   ${l.bruto}`).join('\n\n'))}</pre></div>`;
@@ -683,16 +740,18 @@ function desenharConfig() {
   f.valorBase.value = c.valorBase;
   f.apiBase.value = c.apiBase;
 }
-$('#formConfig').addEventListener('submit', (ev) => {
+$('#formConfig').addEventListener('submit', async (ev) => {
   ev.preventDefault(); const f = ev.target;
   const lista = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
-  ls.set(K.config, {
+  configSalva = {
     statusFaturado: lista(f.statusFaturado.value), statusIgnorados: lista(f.statusIgnorados.value),
     exigirNumeroNFe: f.exigirNumeroNFe.checked, devolucaoModo: f.devolucaoModo.value,
     devolucaoTexto: f.devolucaoTexto.value.trim(), valorBase: f.valorBase.value,
-    apiBase: f.apiBase.value.trim() || API_PADRAO,
     formatoConsulta: lerConfig().formatoConsulta,
-  });
+  };
+  const api = f.apiBase.value.trim();
+  if (api && api.replace(/\/$/, '') !== API_PADRAO) ls.set(K.api, api); else ls.del(K.api);
+  try { await salvarCofre(); } catch (e) { alert('Não consegui salvar na nuvem: ' + e.message); return; }
   limparCache(); alert('Regras salvas.'); carregarVisaoGeral(); carregarPeriodo();
 });
 
@@ -705,35 +764,58 @@ $('#btnFiltrar').onclick = carregarPeriodo;
 document.querySelectorAll('[data-atalho]').forEach((b) => (b.onclick = () => atalho(b.dataset.atalho)));
 $('#btnAtualizar').onclick = () => { limparCache(); carregarVisaoGeral(); carregarPeriodo(); };
 $('#btnSair').onclick = () => location.reload();
-$('#btnApagarTudo').onclick = $('#btnEsqueci').onclick = () => {
-  if (!confirm('Isso apaga as lojas, as chaves e os dados guardados neste aparelho. Continuar?')) return;
+$('#btnApagarTudo').onclick = () => {
+  if (!confirm('Isso apaga os pedidos guardados neste aparelho (as lojas e as regras continuam na nuvem). Continuar?')) return;
   for (const k of Object.keys(localStorage)) if (k.startsWith('pf_')) ls.del(k);
   location.reload();
 };
 
 // ---------- senha ----------
+let confirmandoNovo = false;
 function prepararTelaSenha() {
-  const novo = !ls.get(K.cofre);
-  $('#senha2').style.display = novo ? '' : 'none';
-  $('#senha2').required = novo;
-  $('#btnEsqueci').style.display = novo ? 'none' : '';
-  $('#senhaTexto').textContent = novo
-    ? 'Primeiro acesso neste aparelho: crie uma senha. Ela protege as chaves da API guardadas aqui. Se esquecer, será preciso cadastrar as lojas de novo.'
-    : 'Digite a senha do painel.';
-  $('#btnEntrar').textContent = novo ? 'Criar senha e entrar' : 'Entrar';
+  $('#senha2').style.display = 'none'; $('#senha2').required = false;
+  $('#btnEsqueci').style.display = 'none';
+  $('#senhaTexto').textContent = 'Digite a senha do painel. É a mesma em qualquer aparelho.';
+  $('#btnEntrar').textContent = 'Entrar';
   $('#senha').focus();
 }
+function pedirConfirmacao() {
+  confirmandoNovo = true;
+  $('#senha2').style.display = ''; $('#senha2').required = true; $('#senha2').value = '';
+  $('#senhaTexto').textContent = 'Não encontrei nenhum painel com essa senha. Se for o primeiro acesso, repita a senha para criar o painel. Se você já tem um painel, confira a senha digitada.';
+  $('#btnEntrar').textContent = 'Criar painel com essa senha';
+  $('#senha2').focus();
+}
+$('#senha').addEventListener('input', () => { if (confirmandoNovo) { confirmandoNovo = false; prepararTelaSenha(); } });
 $('#formSenha').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const s = $('#senha').value, novo = !ls.get(K.cofre);
+  const s = $('#senha').value;
+  const btn = $('#btnEntrar'); const texto = btn.textContent;
   $('#senhaErro').textContent = '';
   if (!crypto.subtle) { $('#senhaErro').textContent = 'Este navegador não permite criptografia. Abra o painel pelo endereço https.'; return; }
+  if (s.length < 8) { $('#senhaErro').textContent = 'Use uma senha com pelo menos 8 caracteres.'; return; }
+  btn.disabled = true; btn.textContent = 'Abrindo…';
   try {
-    if (novo) {
-      if (s !== $('#senha2').value) { $('#senhaErro').textContent = 'As senhas não são iguais.'; return; }
-      await criarCofre(s);
-    } else await abrirCofre(s);
-  } catch { $('#senhaErro').textContent = 'Senha incorreta.'; return; }
+    tokenNuvem = await derivarToken(s);
+    const remoto = await nuvem.get('cofre');
+    if (remoto) {
+      try { await abrirCofre(s, JSON.parse(remoto)); } catch { $('#senhaErro').textContent = 'Senha incorreta.'; return; }
+    } else {
+      let antigo = null;
+      try { antigo = await abrirCofreAntigo(s); } catch { antigo = null; }
+      if (antigo) {
+        await criarCofre(s, antigo.lojas, antigo.config);           // leva o que estava só neste aparelho para a nuvem
+        ls.del(K.cofreLocalAntigo); ls.del(K.configAntiga);
+      } else if (!confirmandoNovo) { pedirConfirmacao(); return; }
+      else {
+        if (s !== $('#senha2').value) { $('#senhaErro').textContent = 'As senhas não são iguais.'; return; }
+        await criarCofre(s);
+      }
+    }
+  } catch (e) {
+    $('#senhaErro').textContent = 'Não consegui falar com a nuvem (' + e.message + '). Confira a internet e tente de novo.';
+    return;
+  } finally { btn.disabled = false; btn.textContent = texto; }
   $('#senha').value = $('#senha2').value = '';
   document.body.classList.add('liberado');
   iniciarPainel();

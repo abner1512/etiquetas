@@ -10,14 +10,16 @@ Mostra o mês atual, os últimos 12 meses (mês atual + 11 anteriores) e qualque
 
 ## Como funciona
 
-É uma página única (`index.html`) hospedada de graça no GitHub Pages, sem servidor.
-Ela chama a API da SoftUp direto do navegador.
+É uma página única (`index.html`) hospedada de graça no GitHub Pages. Ela fala com a SoftUp por um
+intermediário gratuito no Cloudflare Workers (`cloudflare-worker.js`).
 
-- No primeiro acesso em cada aparelho, você cria uma senha.
-- As lojas e as chaves da API ficam guardadas **só naquele aparelho**, criptografadas com essa senha (AES-GCM).
-- Nenhuma chave vai para o GitHub. O código é público, mas não contém nenhum dado.
-- Em outro aparelho, é preciso cadastrar as lojas de novo.
-- Se esquecer a senha, use "Esqueci a senha": os dados do aparelho são apagados e você cadastra as lojas de novo.
+- **A mesma senha em qualquer aparelho.** As lojas, as chaves da API, as regras e os pedidos já buscados
+  ficam no Cloudflare KV (armazenamento grátis ligado ao intermediário).
+- **Tudo é criptografado no navegador antes de sair do aparelho** (AES-GCM, chave derivada da senha).
+  O Cloudflare só guarda dados embaralhados e não consegue ler nem as chaves nem os valores.
+- O cofre é localizado por um código derivado da senha, então só quem sabe a senha encontra e abre.
+- **Se esquecer a senha, não tem como recuperar:** é preciso entrar com uma senha nova e cadastrar as lojas de novo.
+- Limpar os dados do navegador não perde nada: basta entrar de novo com a senha.
 
 ## Regras (dá para mudar em "Lojas e regras")
 
@@ -29,7 +31,7 @@ Ela chama a API da SoftUp direto do navegador.
 | Valor do pedido | Soma de `PDVParcelaValor`; se não houver parcelas, itens − descontos |
 | Data | Data de criação da venda (`PDVDataHora`) |
 
-Os pedidos ficam guardados no aparelho. A cada abertura, o painel só busca de novo os **últimos 7 dias** (contados a partir da última busca), porque um pedido recente pode virar NFE ou ser cancelado. O botão **Atualizar** apaga o que está guardado e busca os 12 meses inteiros de novo.
+Os pedidos ficam guardados no aparelho e na nuvem. A cada abertura, o painel só busca de novo os **últimos 7 dias** (contados a partir da última busca), porque um pedido recente pode virar NFE ou ser cancelado. O botão **Atualizar** apaga o que está guardado e busca os 12 meses inteiros de novo.
 
 ## Se aparecer "bloqueio de CORS"
 
